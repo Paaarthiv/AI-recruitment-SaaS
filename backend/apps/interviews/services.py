@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db.models import Q
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from apps.ai_engine.llm import gemini_generate_text, is_gemini_model
 from apps.ai_engine.ranking import extract_candidate_skills, extract_job_skills
 from apps.candidates.models import Application, ParsedResume
 
@@ -279,6 +280,13 @@ def _request_llm_questions(context: dict[str, Any], model: str) -> dict[str, Any
         candidate_context=json.dumps(context["candidate"], ensure_ascii=True, default=str)[:8000],
         score_context=json.dumps(context["score"], ensure_ascii=True, default=str),
     )
+
+    if is_gemini_model(model):
+        raw_response, _ = gemini_generate_text(prompt, model, temperature=0.2)
+        if not raw_response:
+            raise ValueError(f"Model '{model}' returned an empty response.")
+        return _parse_json_object(raw_response)
+
     headers = {}
     if getattr(settings, "OLLAMA_API_KEY", ""):
         headers["Authorization"] = f"Bearer {settings.OLLAMA_API_KEY}"
@@ -386,10 +394,12 @@ def _create_questions(
 
 
 def _llm_models() -> list[str]:
-    configured = [
-        getattr(settings, "LLM_MODEL", ""),
-        *getattr(settings, "LLM_FALLBACK_MODELS", []),
-    ]
+    configured = []
+    # Gemini is primary when configured; Ollama models stay as fallback.
+    if getattr(settings, "GEMINI_API_KEY", ""):
+        configured.append(getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash"))
+    configured.append(getattr(settings, "LLM_MODEL", ""))
+    configured.extend(getattr(settings, "LLM_FALLBACK_MODELS", []))
     models = []
     for model in configured:
         model = str(model or "").strip()

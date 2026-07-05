@@ -14,6 +14,8 @@ from pydantic import (
     model_validator,
 )
 
+from apps.ai_engine.llm import gemini_generate_text, is_gemini_model
+
 PROMPT_TEMPLATE = """You are an expert resume parser for a recruitment platform.
 Extract structured data from the raw resume text and return ONLY valid JSON with no
 markdown fences, no commentary, and no fields outside the requested structure.
@@ -492,10 +494,13 @@ def normalize_resume_text(raw_text: str) -> str:
 
 
 def llm_parse_models() -> list[str]:
-    configured = [
-        getattr(settings, "LLM_MODEL", "gpt-oss:20b"),
-        *getattr(settings, "LLM_FALLBACK_MODELS", []),
-    ]
+    configured = []
+    # Gemini is the primary model when a key is configured; the Ollama models
+    # below stay as automatic fallback.
+    if getattr(settings, "GEMINI_API_KEY", ""):
+        configured.append(getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash"))
+    configured.append(getattr(settings, "LLM_MODEL", "gpt-oss:20b"))
+    configured.extend(getattr(settings, "LLM_FALLBACK_MODELS", []))
     models = []
     for model in configured:
         model = str(model or "").strip()
@@ -506,6 +511,13 @@ def llm_parse_models() -> list[str]:
 
 def request_ollama_parse(raw_text: str, model: str) -> tuple[dict[str, Any], dict[str, Any]]:
     prompt = PROMPT_TEMPLATE.format(raw_text=raw_text[:24000])
+
+    if is_gemini_model(model):
+        raw_response, token_usage = gemini_generate_text(prompt, model, temperature=0)
+        if not raw_response:
+            raise ValueError(f"Model '{model}' returned an empty response.")
+        return parse_json_object(raw_response), token_usage
+
     headers = {}
     if getattr(settings, "OLLAMA_API_KEY", ""):
         headers["Authorization"] = f"Bearer {settings.OLLAMA_API_KEY}"

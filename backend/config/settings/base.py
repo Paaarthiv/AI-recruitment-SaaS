@@ -21,6 +21,10 @@ def load_env_file(path: Path) -> None:
 
 
 load_env_file(BASE_DIR / ".env")
+# Also load the repository-root .env (one level above backend/) so shared keys
+# placed there — e.g. GOOGLE_GEMINI_API — are picked up. Values already set
+# (from the environment or backend/.env above) take precedence.
+load_env_file(BASE_DIR.parent / ".env")
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-dev-secret-key")
 DEBUG = os.getenv("DEBUG", "False").lower() in {"1", "true", "yes", "on"}
@@ -302,6 +306,24 @@ LLM_FALLBACK_MODELS = [
 ]
 OLLAMA_NUM_PREDICT = int(os.getenv("OLLAMA_NUM_PREDICT", "4096"))
 OLLAMA_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
+
+# ---------------------------------------------------------------------------
+# Gemini (primary generative LLM)
+# ---------------------------------------------------------------------------
+# When GEMINI_API_KEY is set, Gemini is used as the primary model for structured
+# generation (resume parsing, interview questions), with the Ollama LLM_MODEL /
+# LLM_FALLBACK_MODELS above kept as automatic fallback. Uses a cheap "flash"
+# model by default; override with GEMINI_MODEL (e.g. gemini-2.5-flash-lite).
+GEMINI_API_KEY = os.getenv("GOOGLE_GEMINI_API", "") or os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_BASE_URL = os.getenv(
+    "GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta"
+)
+GEMINI_MAX_OUTPUT_TOKENS = int(os.getenv("GEMINI_MAX_OUTPUT_TOKENS", "8192"))
+GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120"))
+# Disable "thinking" tokens by default — cheaper and avoids empty completions on
+# structured-JSON tasks. Set >0 (or -1 for dynamic) to re-enable.
+GEMINI_THINKING_BUDGET = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 EMBEDDING_DIMENSIONS = int(os.getenv("EMBEDDING_DIMENSIONS", "384"))
 EMBEDDING_PROVIDER = os.getenv("EMBEDDING_PROVIDER", "sentence_transformers")
