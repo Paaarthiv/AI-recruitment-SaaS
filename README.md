@@ -66,7 +66,7 @@ Production currently runs the frontend on **Vercel** and the Django API, Celery 
 | Realtime | Django Channels, Daphne, channels-redis |
 | Database | PostgreSQL with pgvector |
 | Async work | Celery, Redis |
-| AI / ML | Ollama-compatible LLMs, sentence-transformers, `BAAI/bge-small-en-v1.5` |
+| AI / ML | Google Gemini 2.5 Flash (primary), Ollama-compatible LLMs (fallback), sentence-transformers, `BAAI/bge-small-en-v1.5` |
 | Resume parsing | pdfplumber, python-docx |
 | Auth | JWT with HTTP-only cookies, CORS/CSRF configuration |
 | Quality | Pytest, Ruff, ESLint, TypeScript, Prettier, pre-commit |
@@ -134,7 +134,7 @@ wiki/             LLM-maintained project knowledge base
 - Node.js 22
 - Docker and Docker Compose
 - PostgreSQL with pgvector and Redis, if running services outside Docker
-- Optional: Ollama or an Ollama-compatible hosted endpoint for AI features
+- A Google Gemini API key (primary LLM) or Ollama / Ollama-compatible hosted endpoint (fallback) for AI features
 
 ### 1. Clone the repository
 
@@ -160,9 +160,16 @@ python -c "import secrets; print(secrets.token_urlsafe(50))"
 AI features require these variables to point to a working model provider:
 
 ```text
+# Primary LLM (Google Gemini — recommended)
+GOOGLE_GEMINI_API=your-gemini-api-key
+GEMINI_MODEL=gemini-2.5-flash
+
+# Fallback LLM (Ollama — used automatically when Gemini is unavailable)
 OLLAMA_BASE_URL=http://localhost:11434
 LLM_MODEL=qwen3-coder:480b
 LLM_FALLBACK_MODELS=gemma3:12b,gemma3:4b
+
+# Embeddings
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 EMBEDDING_PROVIDER=sentence_transformers
 ```
@@ -266,7 +273,7 @@ The production deployment is split by runtime responsibility:
 - **Vercel** hosts the Next.js frontend.
 - **Railway** hosts the Django ASGI API, Celery worker, PostgreSQL, and Redis.
 - **Supabase Storage** stores resume files and related candidate assets where configured.
-- **Ollama-compatible model provider** powers LLM summaries and embedding-related workflows.
+- **Google Gemini API** powers primary LLM generation (resume parsing, interview questions, AI summaries), with **Ollama-compatible model providers** as automatic fallback.
 
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the full deployment checklist, environment variables, Railway service setup, Vercel setup, and cross-site cookie configuration.
 
