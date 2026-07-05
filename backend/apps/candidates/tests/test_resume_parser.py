@@ -189,6 +189,7 @@ def test_ollama_request_retries_malformed_json_with_larger_budget(settings):
 
 
 def test_ollama_parse_tolerates_real_resume_dates_and_estimates_confidence(settings):
+    settings.GEMINI_API_KEY = ""  # pin to the Ollama chain this test asserts
     settings.LLM_MODEL = "gpt-oss:20b"
     payload = {
         "personal_info": {
@@ -244,6 +245,7 @@ def test_ollama_parse_tolerates_real_resume_dates_and_estimates_confidence(setti
 
 
 def test_parse_resume_tries_fallback_llm_before_heuristic(settings):
+    settings.GEMINI_API_KEY = ""  # pin to the Ollama chain this test asserts
     settings.LLM_MODEL = "gpt-oss:20b"
     settings.LLM_FALLBACK_MODELS = ["gemma3:4b"]
     payload = {
@@ -470,6 +472,7 @@ def test_parse_resume_succeeds_on_primary_when_payload_has_null_subfields(settin
     """End-to-end guard: a primary-model payload containing null sub-fields should
     be accepted on the FIRST model, never falling through to the fallback.
     """
+    settings.GEMINI_API_KEY = ""  # pin to the Ollama chain this test asserts
     settings.LLM_MODEL = "qwen3-coder:480b"
     settings.LLM_FALLBACK_MODELS = ["gemma3:12b"]
     payload = {
@@ -515,3 +518,31 @@ def test_ollama_unavailable_uses_heuristic_fallback(settings):
     assert result.model == "heuristic-fallback"
     assert result.confidence == "medium"
     assert result.data["personal_info"]["email"] == "asha@example.com"
+
+
+def test_heuristic_fallback_handles_present_in_education_dates(settings):
+    """Regression: '2022 – Present' in an education section used to crash the
+    whole parse task with `int('Present')` instead of falling back cleanly."""
+    settings.LLM_MODEL = "gpt-oss:20b"
+    settings.GEMINI_API_KEY = ""
+
+    resume_text = (
+        "Parthiv A M\n"
+        "parthiv@example.com\n"
+        "EDUCATION\n"
+        "B.Tech Computer Science 2022 – Present\n"
+        "Some Institute of Technology\n"
+        "SKILLS\n"
+        "Python, Django\n"
+    )
+
+    with patch(
+        "apps.candidates.resume_parser.request_ollama_parse",
+        side_effect=httpx.ConnectError("connection refused"),
+    ):
+        result = parse_resume_text(resume_text)
+
+    assert result.model == "heuristic-fallback"
+    education = result.data.get("education") or []
+    assert education, "education section should be extracted"
+    assert education[0]["graduation_year"] == 2022

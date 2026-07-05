@@ -17,8 +17,13 @@ import httpx
 from django.conf import settings
 
 
-class GeminiError(RuntimeError):
-    """Raised when the Gemini API cannot return a usable completion."""
+class GeminiError(ValueError):
+    """Raised when the Gemini API cannot return a usable completion.
+
+    Subclasses ``ValueError`` so call sites that iterate over candidate models
+    (catching ``ValueError`` to fall through to the next model) treat a
+    misconfigured/unavailable Gemini as "try the next model", not a task crash.
+    """
 
 
 def is_gemini_model(model: str | None) -> bool:

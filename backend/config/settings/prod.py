@@ -9,7 +9,12 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # when the frontend proxies API calls (Vercel rewrite -> Railway) the chained
 # X-Forwarded-Proto header breaks Django's exact-match HTTPS check, causing a
 # redirect loop. Enable only for setups that terminate plain HTTP at the app.
-SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "false").lower() in {"1", "true", "yes", "on"}
+SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "false").lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True

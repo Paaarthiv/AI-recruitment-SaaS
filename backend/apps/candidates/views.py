@@ -1,7 +1,6 @@
 
 import hashlib
 
-from django.conf import settings
 from django.db.models import Q
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
@@ -28,7 +27,7 @@ from .serializers import (
     ResumeSerializer,
     ResumeUploadSerializer,
 )
-from .tasks import extract_resume_text, extract_resume_text_from_bytes, parse_resume_with_llm
+from .tasks import dispatch_resume_extraction, parse_resume_with_llm
 
 
 def get_recruiter_organization(request):
@@ -36,11 +35,7 @@ def get_recruiter_organization(request):
 
 
 def _dispatch_resume_extraction(resume, file_bytes: bytes | None = None):
-    if file_bytes and getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-        extract_resume_text_from_bytes(resume, file_bytes)
-        return
-
-    extract_resume_text.delay(str(resume.id))
+    dispatch_resume_extraction(resume, file_bytes)
 
 
 def _get_recruiter_resume_or_404(request, pk):
