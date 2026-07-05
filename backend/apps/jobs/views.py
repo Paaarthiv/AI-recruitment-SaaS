@@ -572,12 +572,27 @@ class PublicJobApplyView(PublicApplicationResponseMixin, generics.CreateAPIView)
         serializer.is_valid(raise_exception=True)
         application = serializer.save()
         resume_file = getattr(serializer, "resume_file", None)
+        resume_warning = None
         if resume_file:
-            attach_resume_to_application(
-                application,
-                resume_file,
-                uploaded_by=request.user,
-            )
+            try:
+                attach_resume_to_application(
+                    application,
+                    resume_file,
+                    uploaded_by=request.user,
+                )
+            except Exception:
+                # Resume storage (Supabase) being unreachable shouldn't fail the
+                # whole application — the candidate's submission is still valid
+                # without the file attached.
+                logger.exception(
+                    "Failed to attach resume for application %s (job %s)",
+                    application.id,
+                    self.job.id,
+                )
+                resume_warning = (
+                    "Your application was submitted, but the resume file could not "
+                    "be uploaded right now. Please try uploading it again later."
+                )
         audit_action = (
             "application.created"
             if getattr(serializer, "application_created", True)
@@ -596,7 +611,7 @@ class PublicJobApplyView(PublicApplicationResponseMixin, generics.CreateAPIView)
                     "job_id": str(self.job.id),
                 },
             )
-        return Response(
-            ApplicationSerializer(application).data,
-            status=self.get_success_status(serializer),
-        )
+        response_data = ApplicationSerializer(application).data
+        if resume_warning:
+            response_data["resume_warning"] = resume_warning
+        return Response(response_data, status=self.get_success_status(serializer))
