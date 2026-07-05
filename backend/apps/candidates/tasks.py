@@ -1,10 +1,12 @@
 import io
 import logging
+import threading
 
 import docx
 import pdfplumber
 from celery import shared_task
 from django.conf import settings
+from django.db import close_old_connections
 from django.utils import timezone
 
 from apps.core.storage import download_file
@@ -15,9 +17,33 @@ from .resume_parser import parse_resume_text
 logger = logging.getLogger(__name__)
 
 
+def _background_mode() -> str:
+    """How to run post-upload work: "celery" (default), "thread", or eager.
+
+    "thread" exists for deployments that run only the web process (no Celery
+    worker): tasks queued with .delay() would sit in Redis forever, so we run
+    them in a daemon thread inside the web process instead.
+    """
+    return str(getattr(settings, "BACKGROUND_TASKS_MODE", "celery")).lower()
+
+
+def _run_in_thread(func, *args) -> None:
+    def runner():
+        try:
+            func(*args)
+        finally:
+            close_old_connections()
+
+    threading.Thread(target=runner, daemon=True).start()
+
+
 def dispatch_resume_parse(resume_id: str) -> None:
     if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
         parse_resume_with_llm(str(resume_id))
+        return
+
+    if _background_mode() == "thread":
+        _run_in_thread(parse_resume_with_llm, str(resume_id))
         return
 
     try:
@@ -25,6 +51,28 @@ def dispatch_resume_parse(resume_id: str) -> None:
     except Exception:
         logger.warning("Celery unavailable; parsing resume %s inline.", resume_id)
         parse_resume_with_llm(str(resume_id))
+
+
+def dispatch_resume_extraction(resume: "Resume", file_bytes: bytes | None = None) -> None:
+    """Run text extraction + parsing for a freshly uploaded resume.
+
+    Honors CELERY_TASK_ALWAYS_EAGER (synchronous, using in-memory bytes when
+    available) and BACKGROUND_TASKS_MODE=thread (web-process background thread,
+    for deployments without a Celery worker). Defaults to a Celery task.
+    """
+    if file_bytes is not None and getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+        extract_resume_text_from_bytes(resume, file_bytes)
+        return
+
+    if _background_mode() == "thread":
+        _run_in_thread(extract_resume_text, str(resume.id))
+        return
+
+    try:
+        extract_resume_text.delay(str(resume.id))
+    except Exception:
+        logger.warning("Celery unavailable; extracting resume %s in a thread.", resume.id)
+        _run_in_thread(extract_resume_text, str(resume.id))
 
 
 def extract_text_from_bytes(file_bytes: bytes, mime_type: str) -> str:

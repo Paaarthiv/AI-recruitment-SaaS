@@ -160,7 +160,7 @@ class CandidateResumeUploadView(views.APIView):
         from apps.core.storage import upload_file
 
         from .serializers import ResumeSerializer, ResumeUploadSerializer
-        from .tasks import extract_resume_text
+        from .tasks import dispatch_resume_extraction
 
         serializer = ResumeUploadSerializer(
             data=request.data,
@@ -233,10 +233,7 @@ class CandidateResumeUploadView(views.APIView):
             uploaded_by=request.user,
         )
         
-        try:
-            extract_resume_text.delay(str(resume.id))
-        except Exception:
-            pass
+        dispatch_resume_extraction(resume)
 
         return Response(ResumeSerializer(resume).data, status=201)
 

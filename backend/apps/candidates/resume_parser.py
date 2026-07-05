@@ -477,7 +477,14 @@ def parse_resume_text(raw_text: str) -> ParseResult:
         except (httpx.HTTPError, json.JSONDecodeError, ValidationError, ValueError) as exc:
             validation_errors.append(f"{model}: {exc}")
 
-    fallback = build_heuristic_parse(cleaned_text, "; ".join(validation_errors))
+    try:
+        fallback = build_heuristic_parse(cleaned_text, "; ".join(validation_errors))
+    except Exception as exc:
+        # Never let a heuristic-fallback bug mask the per-model errors: surface
+        # everything that went wrong so the stored validation_errors are useful.
+        raise ValueError(
+            "; ".join([*validation_errors, f"heuristic-fallback: {exc}"])
+        ) from exc
     return ParseResult(
         data=fallback.model_dump(by_alias=True),
         confidence=fallback.metadata.parsing_confidence,
@@ -948,7 +955,12 @@ def infer_education(sections: dict[str, list[str]]) -> list[Education]:
         institution_line = lines[index + 1] if index + 1 < len(lines) else ""
         institution = institution_line.split("·", 1)[0].strip()
         degree, field = split_degree_field(degree_text)
-        graduation_year = int(year_match.group(2) or year_match.group(1))
+        # group(2) may be the literal "present" ("2022 – Present"); only use it
+        # when it is an actual year, otherwise fall back to the start year.
+        end_year = year_match.group(2)
+        graduation_year = (
+            int(end_year) if end_year and end_year.isdigit() else int(year_match.group(1))
+        )
 
         if institution or degree:
             items.append(

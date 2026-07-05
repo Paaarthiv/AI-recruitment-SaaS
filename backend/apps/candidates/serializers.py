@@ -354,20 +354,17 @@ class PublicApplicationCreateSerializer(serializers.Serializer):
             )
 
             if not created:
+                # This endpoint is unauthenticated: anyone who knows a
+                # candidate's email could otherwise overwrite their stored
+                # contact details. Only fill in fields that are still blank.
+                update_fields = []
                 for field in ("first_name", "last_name", "phone", "linkedin_url", "github_url"):
                     value = validated_data.get(field)
-                    if value is not None:
+                    if value and not getattr(candidate, field):
                         setattr(candidate, field, value)
-                candidate.save(
-                    update_fields=[
-                        "first_name",
-                        "last_name",
-                        "phone",
-                        "linkedin_url",
-                        "github_url",
-                        "updated_at",
-                    ]
-                )
+                        update_fields.append(field)
+                if update_fields:
+                    candidate.save(update_fields=[*update_fields, "updated_at"])
 
             try:
                 application, app_created = Application.objects.get_or_create(

@@ -167,7 +167,7 @@ def test_public_candidate_can_apply_with_resume_upload(api_client):
 
     with (
         patch("apps.jobs.views.upload_file") as upload,
-        patch("apps.jobs.views.extract_resume_text_from_bytes") as extract,
+        patch("apps.candidates.tasks.extract_resume_text_from_bytes") as extract,
     ):
         response = api_client.post(
             reverse("job-apply", args=[job.id]),

@@ -279,6 +279,11 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "redis://localhost:6379/1")
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://redis:6379/2")
 CELERY_TASK_DEFAULT_QUEUE = "default"
+# "celery" (default) queues post-upload work to a Celery worker. Set "thread"
+# on deployments that run only the web process (no worker) so resume
+# extraction/parsing runs in a background thread instead of sitting unread in
+# the Redis queue forever.
+BACKGROUND_TASKS_MODE = os.getenv("BACKGROUND_TASKS_MODE", "celery")
 BATCH_MAX_ACTIVE_PER_ORG = int(os.getenv("BATCH_MAX_ACTIVE_PER_ORG", "3"))
 
 CHANNEL_LAYERS = {

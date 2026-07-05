@@ -1,7 +1,6 @@
 import hashlib
 import logging
 
-from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.db.models import Count
@@ -21,11 +20,10 @@ from apps.ai_engine.tasks import (
 )
 from apps.candidates.models import ParsedResume, Resume
 from apps.candidates.serializers import (
-    ApplicationSerializer,
     PublicApplicationCreateSerializer,
     PublicApplicationResponseMixin,
 )
-from apps.candidates.tasks import extract_resume_text, extract_resume_text_from_bytes
+from apps.candidates.tasks import dispatch_resume_extraction
 from apps.core.cache import org_cache_key
 from apps.core.models import AuditLog
 from apps.core.storage import upload_file
@@ -97,10 +95,7 @@ def attach_resume_to_application(application, file, uploaded_by=None) -> Resume:
         uploaded_by=uploaded_by if getattr(uploaded_by, "is_authenticated", False) else None,
     )
 
-    if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
-        extract_resume_text_from_bytes(resume, file_bytes)
-    else:
-        extract_resume_text.delay(str(resume.id))
+    dispatch_resume_extraction(resume, file_bytes)
 
     return resume
 
@@ -611,7 +606,17 @@ class PublicJobApplyView(PublicApplicationResponseMixin, generics.CreateAPIView)
                     "job_id": str(self.job.id),
                 },
             )
-        response_data = ApplicationSerializer(application).data
+        # Deliberately minimal: this endpoint is unauthenticated, and echoing
+        # the full ApplicationSerializer would leak the candidate's stored
+        # profile (resumes, skills, parsed data, scores) to anyone who posts a
+        # known email address.
+        response_data = {
+            "id": str(application.id),
+            "job_id": str(self.job.id),
+            "job_title": self.job.title,
+            "status": application.status,
+            "detail": "Application received.",
+        }
         if resume_warning:
             response_data["resume_warning"] = resume_warning
         return Response(response_data, status=self.get_success_status(serializer))
