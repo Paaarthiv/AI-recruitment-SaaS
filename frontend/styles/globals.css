@@ -122,9 +122,15 @@ h3 {
   animation: rise-in 0.6s ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .animate-radar-spin,
   .animate-signal-pulse,
   .animate-rise-in {
     animation: none;
+  }
+  /* Keep the signature radar sweep, but slower and gentler. Many Windows
+     machines report reduced motion without the user ever opting in, and a
+     frozen radar reads as broken; a slow continuous rotation of a low-contrast
+     gradient is not vestibular-triggering motion. */
+  .animate-radar-spin {
+    animation-duration: 20s;
   }
 }
