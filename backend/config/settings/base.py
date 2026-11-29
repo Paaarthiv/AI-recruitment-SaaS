@@ -26,8 +26,21 @@ load_env_file(BASE_DIR / ".env")
 # (from the environment or backend/.env above) take precedence.
 load_env_file(BASE_DIR.parent / ".env")
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "unsafe-dev-secret-key")
 DEBUG = os.getenv("DEBUG", "False").lower() in {"1", "true", "yes", "on"}
+
+# A predictable signing key would let an attacker forge Django and JWT tokens.
+# Local development is allowed to use a harmless convenience value, but every
+# non-development deployment must provide a real secret explicitly.
+_settings_module = os.getenv("DJANGO_SETTINGS_MODULE", "")
+_is_development_settings = _settings_module.endswith((".dev", ".development"))
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG or _is_development_settings:
+        SECRET_KEY = "unsafe-dev-secret-key"
+    else:
+        raise RuntimeError(
+            "DJANGO_SECRET_KEY must be set when running non-development settings."
+        )
 
 ALLOWED_HOSTS = [
     host.strip()
@@ -210,7 +223,7 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     # Signing algorithm
     "ALGORITHM": "HS256",
-    "SIGNING_KEY": os.getenv("DJANGO_SECRET_KEY", "unsafe-dev-secret-key"),
+    "SIGNING_KEY": SECRET_KEY,
     # Token type claim
     "AUTH_HEADER_TYPES": ("Bearer",),
     "AUTH_HEADER_NAME": "HTTP_AUTHORIZATION",
