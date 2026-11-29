@@ -268,7 +268,7 @@ def test_active_batch_limit_blocks_new_batch(api_client, settings):
     response = api_client.post(reverse("batch-score", args=[job.id]), format="json")
 
     assert response.status_code == 429
-    assert "Limit is 1" in response.json()["detail"]
+    assert response.json()["detail"] == "Too many active batch operations. Please try again later."
 
 
 def test_create_and_disable_scheduled_batch(api_client):
