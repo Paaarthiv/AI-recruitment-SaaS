@@ -16,7 +16,11 @@ export function CookieSettings({ className }: { className?: string }) {
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setPrefs({ ...DEFAULTS, ...JSON.parse(raw), necessary: true });
+      if (!raw) return;
+
+      const savedPrefs = { ...DEFAULTS, ...JSON.parse(raw), necessary: true };
+      const timer = window.setTimeout(() => setPrefs(savedPrefs), 0);
+      return () => window.clearTimeout(timer);
     } catch {
       /* ignore */
     }

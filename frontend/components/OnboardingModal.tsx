@@ -43,14 +43,17 @@ export function OnboardingModal({
     } catch {
       done = false;
     }
-    if (!done) setOpen(true);
+    const timer = done ? undefined : window.setTimeout(() => setOpen(true), 0);
 
     const handler = () => {
       setIndex(0);
       setOpen(true);
     };
     window.addEventListener(TOUR_EVENT, handler);
-    return () => window.removeEventListener(TOUR_EVENT, handler);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener(TOUR_EVENT, handler);
+    };
   }, [storageKey]);
 
   const finish = useCallback(() => {
