@@ -138,7 +138,11 @@ class BulkUploadView(views.APIView):
                 ],
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            logger.warning("Batch upload rejected: %s", exc)
+            return Response(
+                {"detail": "Too many active batch operations. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         dispatch_task(run_bulk_upload, str(batch.id))
         return Response(progress_payload(batch), status=status.HTTP_201_CREATED)
 
@@ -158,7 +162,11 @@ class BatchScoreView(views.APIView):
                 params={"job_id": str(job.id), "job_title": job.title},
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            logger.warning("Batch score request rejected: %s", exc)
+            return Response(
+                {"detail": "Too many active batch operations. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         build_score_batch_items(batch, job)
         dispatch_task(run_batch_score, str(batch.id), str(job.id))
         batch.refresh_from_db()
@@ -215,7 +223,11 @@ class PipelineActionView(views.APIView):
                 ],
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            logger.warning("Batch pipeline action rejected: %s", exc)
+            return Response(
+                {"detail": "Too many active batch operations. Please try again later."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         item_pairs = zip(batch.items.order_by("created_at"), applications, strict=False)
         for item, application in item_pairs:
             item.application = application
@@ -284,7 +296,11 @@ class ScheduledBatchListCreateView(views.APIView):
                 next_run_at=run_at,
             )
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.warning("Scheduled batch operation rejected: %s", exc)
+            return Response(
+                {"detail": "Unable to schedule this batch operation."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         return Response(
             ScheduledBatchOperationSerializer(schedule).data,
             status=status.HTTP_201_CREATED,

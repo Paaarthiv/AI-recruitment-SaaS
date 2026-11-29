@@ -1,3 +1,5 @@
+import logging
+
 from django.http import HttpResponse
 from rest_framework import generics, status, views
 from rest_framework.response import Response
@@ -7,6 +9,8 @@ from apps.candidates.views import get_recruiter_organization
 from apps.jobs.models import Job
 
 from . import services
+
+logger = logging.getLogger(__name__)
 
 
 class AnalyticsOverviewView(views.APIView):
@@ -120,7 +124,11 @@ class AnalyticsExportView(views.APIView):
         try:
             body = services.export_csv(metric, organization, start=start, end=end)
         except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            logger.warning("Analytics export rejected: %s", exc)
+            return Response(
+                {"detail": "Unsupported analytics export metric."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         response = HttpResponse(body, content_type="text/csv")
         response["Content-Disposition"] = f'attachment; filename="analytics-{metric}.csv"'

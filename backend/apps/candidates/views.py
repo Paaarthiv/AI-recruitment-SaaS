@@ -1,5 +1,6 @@
 
 import hashlib
+import logging
 
 from django.db.models import Q
 from django.http import HttpResponse
@@ -28,6 +29,8 @@ from .serializers import (
     ResumeUploadSerializer,
 )
 from .tasks import dispatch_resume_extraction, parse_resume_with_llm
+
+logger = logging.getLogger(__name__)
 
 
 def get_recruiter_organization(request):
@@ -438,9 +441,10 @@ class ResumeUploadView(views.APIView):
         
         try:
             upload_file(bucket_name, file_path, file, file.content_type)
-        except Exception as e:
+        except Exception:
+            logger.exception("Recruiter resume upload failed")
             return Response(
-                {"detail": f"Storage error: {e}"},
+                {"detail": "Unable to upload the resume. Please try again later."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -626,11 +630,12 @@ class ResumeReparseView(views.APIView):
             # frontend does a single refresh immediately after the response.
             parse_resume_with_llm(str(resume.id))
 
-        except Exception as exc:
+        except Exception:
+            logger.exception("Resume re-parse failed for resume %s", resume.id)
             resume.status = Resume.Status.ERROR
             resume.save(update_fields=["status", "updated_at"])
             return Response(
-                {"detail": f"Re-parse failed: {exc}"},
+                {"detail": "Unable to re-parse the resume. Please try again later."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -668,9 +673,10 @@ class ResumeViewFileView(views.APIView):
         resume = _get_recruiter_resume_or_404(request, pk)
         try:
             return _resume_file_response(resume, as_attachment=False)
-        except Exception as exc:
+        except Exception:
+            logger.exception("Recruiter resume preview failed for resume %s", resume.id)
             return Response(
-                {"detail": f"Could not load resume file: {exc}"},
+                {"detail": "Unable to load the resume file. Please try again later."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
@@ -687,9 +693,10 @@ class ResumeDownloadFileView(views.APIView):
         resume = _get_recruiter_resume_or_404(request, pk)
         try:
             return _resume_file_response(resume, as_attachment=True)
-        except Exception as exc:
+        except Exception:
+            logger.exception("Recruiter resume download failed for resume %s", resume.id)
             return Response(
-                {"detail": f"Could not load resume file: {exc}"},
+                {"detail": "Unable to load the resume file. Please try again later."},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

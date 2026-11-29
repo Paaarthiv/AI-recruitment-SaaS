@@ -3,6 +3,8 @@ Candidate portal views — authenticated as role=CANDIDATE.
 Candidates see only their own applications, linked by email.
 """
 
+import logging
+
 from rest_framework import generics, status, views
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -16,6 +18,8 @@ from .serializers import (
     CandidateProfileUpdateSerializer,
     CandidateSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def candidate_skill_set(email: str) -> set[str]:
@@ -219,8 +223,12 @@ class CandidateResumeUploadView(views.APIView):
         file.seek(0)
         try:
             upload_file(bucket_name, file_path, file, file.content_type)
-        except Exception as e:
-            return Response({"detail": f"Storage error: {e}"}, status=500)
+        except Exception:
+            logger.exception("Candidate resume upload failed")
+            return Response(
+                {"detail": "Unable to upload the resume. Please try again later."},
+                status=500,
+            )
 
         resume = Resume.objects.create(
             candidate=candidate,

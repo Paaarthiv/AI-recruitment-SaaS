@@ -1,3 +1,5 @@
+import logging
+
 from django.conf import settings
 from django.db import transaction
 from django.middleware.csrf import get_token
@@ -19,6 +21,8 @@ from .serializers import (
     RegisterSerializer,
     UserSerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:
@@ -139,8 +143,12 @@ class RefreshView(views.APIView):
             response = Response({"detail": "Token refreshed."}, status=status.HTTP_200_OK)
             _set_auth_cookies(response, access, new_refresh)
             return response
-        except TokenError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_401_UNAUTHORIZED)
+        except TokenError:
+            logger.info("Token refresh rejected")
+            return Response(
+                {"detail": "Invalid or expired refresh token."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
 
 
 class MeView(generics.RetrieveAPIView):
