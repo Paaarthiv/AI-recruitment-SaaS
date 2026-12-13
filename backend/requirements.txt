@@ -27,6 +27,6 @@ sentence-transformers>=3.0.0
 torch==2.13.0+cpu
 
 # Dev / CI
-pytest==9.0.3
+pytest==9.2.0
 pytest-django==4.11.1
 ruff==0.11.13
